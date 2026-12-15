@@ -1,0 +1,19 @@
+{
+"Collegamento neurale stabilito. Bentornato, pilota.": "00.wav",
+"Elaborazione in corso, pilota.": "01.wav",
+"Tutti i sistemi operativi.": "02.wav",
+"Ti ascolto, pilota.": "03.wav",
+"Destinazione impostata. Buon viaggio, pilota.": "04.wav",
+"Carburante sufficiente. Nessun rifornimento necessario.": "05.wav",
+"Priorità assoluta: riportarti a casa.": "06.wav",
+"Funzione non ancora collegata, pilota. Arriva nella prossima fase.": "07.wav",
+"Pausa. Sistemi in attesa.": "08.wav",
+"Riprendo, pilota.": "09.wav",
+"Non ho capito, pilota. Ripeti.": "10.wav",
+"Ciao, pilota.": "11.wav",
+"Modalità Scorch. Tenetevi forte.": "12.wav",
+"Modalità Scorch disattivata.": "13.wav",
+"Autodistruzione tra tre. Due. Uno.": "14.wav",
+"Scherzavo, pilota. Sessione chiusa.": "15.wav",
+"Pilota, questa è la mia voce. Regolala come preferisci.": "16.wav"
+}

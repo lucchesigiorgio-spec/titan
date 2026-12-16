@@ -262,6 +262,9 @@ label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:non
       <button id="tMaps">Apri Google Maps (test ritorno)</button>
       <button id="tClear">Pulisci registro</button>
       <button id="tEnd">Termina sessione</button>
+      <button id="tSimStart">Simula avvio (320 km)</button>
+      <button id="tSimLow">Simula avvio in riserva (45 km)</button>
+      <button id="tSimCrit">Simula avvio critico (15 km)</button>
     </div>
     <p class="note">Comandi vocali di prova: "Titan, che ore sono", "Titan, stato", "Titan, pausa", "Titan, Scorch", "Titan, autodistruzione". Le altre funzioni rispondono "non ancora collegata".</p>
   </section>
@@ -1133,6 +1136,9 @@ $('#tWake').onclick = wake;
 $('#tMaps').onclick = () => { log('Apro Google Maps…'); location.href = 'comgooglemaps://?daddr=Tivoli&directionsmode=driving'; };
 $('#tClear').onclick = () => { logEl.textContent = ''; };
 $('#tEnd').onclick = () => { initAudio(); endSession(); };
+$('#tSimStart').onclick = () => simulateStart(320);
+$('#tSimLow').onclick = () => simulateStart(45);
+$('#tSimCrit').onclick = () => simulateStart(15);
 
 /* ---------- rituale ---------- */
 const sw = ['#s1', '#s2', '#s3'];
@@ -1153,6 +1159,48 @@ lever.addEventListener('pointermove', e => {
   if (up >= max * .92) { drag = null; engage(); }
 });
 lever.addEventListener('pointerup', () => { if (drag !== null) { drag = null; knob.style.bottom = '8px'; } });
+/* ---------- parlato di avvio: autonomia + resoconto dell'ultimo viaggio ---------- */
+const rangeTalk = async (r, sim = false) => {
+  if (r == null) return;
+  if (r < CRIT_KM) { await speak(`Attenzione, pilota. Autonomia critica: ${Math.round(r)} chilometri. Rifornimento obbligatorio, imposto io la rotta.`); await findFuel(r, sim ? {suggest: true} : {force: true}); }
+  else if (r < LOW_KM) { await speak(`Autonomia bassa: ${Math.round(r)} chilometri. Cerco un Enilive.`); await findFuel(r, {suggest: true}); }
+  else await speak(carLine());
+};
+const SCORE_NAMES = {acc: 'le accelerazioni', brake: 'le frenate', speed: 'la velocità costante'};
+const tripReport = async (force = false) => {
+  const tr = car && car.trips;
+  if (!tr || !tr.length || tr[0].score == null) return;
+  let done = null; try { done = localStorage.getItem('titan.lastreport'); } catch {}
+  if (!force && done === tr[0].end) return;          // ogni viaggio lo commenta una volta sola
+  try { localStorage.setItem('titan.lastreport', tr[0].end); } catch {}
+  const s0 = Math.round(tr[0].score), s1 = tr[1] && tr[1].score;
+  let line = `Punteggio dell'ultimo viaggio: ${s0}.`;
+  if (s1) {
+    const pct = Math.round((tr[0].score - s1) / s1 * 100);
+    line += pct > 0 ? ` Migliore del ${pct} per cento rispetto al precedente.` : pct < 0 ? ` Inferiore del ${-pct} per cento rispetto al precedente.` : ' In linea con il precedente.';
+  }
+  await speak(line);
+  if (tr[0].ev_km != null && tr[0].km) await speak(`In elettrico il ${Math.round(tr[0].ev_km / tr[0].km * 100)} per cento del tragitto.`);
+  const weak = Object.keys(SCORE_NAMES).filter(k => tr[0][k] != null).sort((a, b) => tr[0][a] - tr[0][b])[0];
+  if (weak && tr[0][weak] < 70) await speak(`Da migliorare: ${SCORE_NAMES[weak]}.`);
+};
+/* simulazione: avvio completo con dati finti, senza toccare i dati veri */
+const simulateStart = async range => {
+  initAudio(); ac.resume();
+  const real = car, realKm = sessionKm;
+  car = {fuel_pct: Math.round(range / 7.5), range_km: range, odometer_km: 12345, trips: [
+    {end: 'sim', km: 18.4, score: 86, ev_km: 9.9, acc: 81, brake: 64, speed: 90},
+    {end: 'sim0', km: 22.1, score: 82, ev_km: 10.2, acc: 78, brake: 70, speed: 85}]};
+  sessionKm = 0;
+  log(`Simulazione avvio: ${range} km di autonomia`);
+  setState('link'); await sleep(1200); setState('idle');
+  await speak(GREET);
+  await speak('Tutti i sistemi operativi.');
+  await rangeTalk(range, true);
+  await tripReport(true);
+  car = real; sessionKm = realKm; renderCar();
+};
+
 const engage = () => {
   initAudio(); ac.resume();
   startMedia(); wake();
@@ -1168,11 +1216,8 @@ const engage = () => {
     await loadCar(true);
     startTrip();
     await Promise.race([carRefresh || loadCar(true), sleep(8000)]);
-    const r = estRange();
-    if (r == null) return;
-    if (r < CRIT_KM) { await speak(`Attenzione, pilota. Autonomia critica: ${Math.round(r)} chilometri. Rifornimento obbligatorio, imposto io la rotta.`); findFuel(r, {force: true}); }
-    else if (r < LOW_KM) { await speak(`Autonomia bassa: ${Math.round(r)} chilometri. Cerco un Enilive.`); findFuel(r, {suggest: true}); }
-    else speak(carLine());
+    await rangeTalk(estRange());
+    await tripReport();
   }, 1400);
   if (voiceReady) pregen();
 };

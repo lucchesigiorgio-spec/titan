@@ -51,7 +51,24 @@ async def read_car() -> dict:
         await car.update(only=["telemetry", "location"])
         dash, loc = car.dashboard, car.location
         ts = safe(lambda: loc.timestamp)
+        trips = []
+        try:  # ultimi viaggi con il punteggio di guida ibrida (0-100)
+            for tr in await car.get_recent_trips(limit=5):
+                end = safe(lambda: tr.end_time)
+                trips.append({
+                    "end": end.isoformat() if end else None,
+                    "km": safe(lambda: round(tr.distance, 1)),
+                    "score": safe(lambda: tr.score),
+                    "acc": safe(lambda: tr.score_acceleration),
+                    "brake": safe(lambda: tr.score_braking),
+                    "speed": safe(lambda: tr.score_constant_speed),
+                    "ev_km": safe(lambda: round(tr.ev_distance, 1)),
+                    "l100": safe(lambda: round(tr.average_fuel_consumed, 1)),
+                })
+        except Exception as e:
+            print("Viaggi non disponibili:", type(e).__name__)
         return {
+            "trips": trips,
             "alias": safe(lambda: car.alias),
             "fuel_pct": safe(lambda: dash.fuel_level),
             "range_km": safe(lambda: dash.fuel_range) or safe(lambda: dash.range),

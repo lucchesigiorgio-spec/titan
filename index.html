@@ -195,6 +195,7 @@ label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:non
       <button id="bCar" style="flex:0 0 auto">Aggiorna</button>
     </div>
     <input type="password" id="ghTok" autocomplete="off" placeholder="Token GitHub (solo Actions del repo titan)" style="margin-top:8px">
+    <label class="tog"><input type="checkbox" id="camOn" checked> Avvisi autovelox fissi (entro 500 m)</label>
     <label class="tog"><input type="checkbox" id="autoStart" checked> Avvio automatico (se spento, Titan si apre in standby e non legge nulla)</label>
     <p class="note">Titan chiede i dati a MyToyota quando lo apri e quando torni in macchina dopo una sosta. L'auto li invia quando la spegni: se il serbatoio è salito, ti annuncia il rifornimento. Mentre guidi scala i chilometri col GPS.</p>
   </section>
@@ -801,7 +802,7 @@ const findFuel = async (km, opts = {}) => {
 };
 $('#bFuel').onclick = () => findFuel(parseFloat($('#km').value));
 $('#km').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bFuel').click(); });
-const PREF = ['simPos', 'autoNav', 'autoStart'];
+const PREF = ['simPos', 'autoNav', 'autoStart', 'camOn'];
 try { const pr = JSON.parse(localStorage.getItem('titan.pref') || '{}'); PREF.forEach(k => { if (k in pr) $('#' + k).checked = pr[k]; }); } catch {}
 PREF.forEach(k => $('#' + k).addEventListener('change', () => {
   try { localStorage.setItem('titan.pref', JSON.stringify(Object.fromEntries(PREF.map(x => [x, $('#' + x).checked])))); } catch {}
@@ -909,6 +910,7 @@ const startTrip = (reset = true) => {
   watchId = navigator.geolocation.watchPosition(p => {
     const f = {lat: p.coords.latitude, lon: p.coords.longitude};
     if (p.coords.accuracy > 40) return;
+    checkCams(f);
     if (lastFix) {
       const d = hav(lastFix, f);
       if (d < .02) return;          // fermo / rumore GPS
@@ -918,6 +920,39 @@ const startTrip = (reset = true) => {
   }, e => log('GPS viaggio: ' + e.message), {enableHighAccuracy: true, maximumAge: 5000});
   log('Conteggio km del viaggio avviato');
 };
+/* ---------- autovelox fissi (OpenStreetMap) ---------- */
+let cams = [], camFrom = null, camLoading = false;
+const camSaid = new Set();
+const loadCams = async pos => {
+  camLoading = true;
+  try {
+    const q = `[out:json][timeout:20];node["highway"="speed_camera"](around:15000,${pos.lat},${pos.lon});out tags;`;
+    const r = await fetchT('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 20000);
+    const els = (await r.json()).elements || [];
+    cams = els.map(e => ({id: e.id, lat: e.lat, lon: e.lon, max: parseInt((e.tags || {}).maxspeed, 10) || null}));
+    camFrom = pos;
+    log(`Autovelox fissi entro 15 km: ${cams.length}`);
+  } catch (e) { log('Autovelox non caricati: ' + (e.message || e)); camFrom = pos; }
+  finally { camLoading = false; }
+};
+const checkCams = f => {
+  if (!$('#camOn').checked) return;
+  if (!camLoading && (!camFrom || hav(camFrom, f) > 10)) loadCams(f);   // ricarico ogni 10 km percorsi
+  for (const c of cams) {
+    const d = hav(f, c) * 1000;
+    const approaching = c.prevD != null && d < c.prevD - 5;
+    if (d < 550 && d > 40 && approaching && !camSaid.has(c.id)) {
+      camSaid.add(c.id);
+      const dist = d < 320 ? '300' : '500';
+      const lines = [`Radar ostile rilevato a ${dist} metri. Riduci velocità.`, `Pilota, radar ostile tra ${dist} metri. Riduci velocità.`, `Rilevato radar ostile, ${dist} metri. Rallenta, pilota.`];
+      speak(lines[Math.floor(Math.random() * lines.length)] + (c.max ? ` Limite ${c.max}.` : ''));
+      log(`Autovelox a ${Math.round(d)} m${c.max ? ', limite ' + c.max : ''}`);
+    }
+    if (d > 1500) camSaid.delete(c.id);   // riarmato quando sei lontano
+    c.prevD = d;
+  }
+};
+
 const locateCar = async () => {
   if (!car || car.lat == null) return reply('Non conosco la posizione della macchina, pilota.');
   await speak(`Ultima posizione nota, ${ago(car.loc_time)}. Ti porto lì a piedi.`);

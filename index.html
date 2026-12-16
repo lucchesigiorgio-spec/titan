@@ -194,7 +194,9 @@ label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:non
       <input type="password" id="carKey" autocomplete="off" placeholder="Chiave Titan (la stessa di TITAN_KEY)">
       <button id="bCar" style="flex:0 0 auto">Aggiorna</button>
     </div>
-    <p class="note">I dati arrivano da MyToyota ogni 15 minuti, cifrati. L'auto li invia quando la spegni; mentre guidi Titan scala i chilometri col GPS.</p>
+    <input type="password" id="ghTok" autocomplete="off" placeholder="Token GitHub (solo Actions del repo titan)" style="margin-top:8px">
+    <label class="tog"><input type="checkbox" id="autoStart" checked> Avvio automatico (se spento, Titan si apre in standby e non legge nulla)</label>
+    <p class="note">Titan chiede i dati a MyToyota quando lo apri e quando torni in macchina dopo una sosta. L'auto li invia quando la spegni: se il serbatoio è salito, ti annuncia il rifornimento. Mentre guidi scala i chilometri col GPS.</p>
   </section>
 
   <section>
@@ -634,7 +636,8 @@ const wake = async () => {
 };
 document.addEventListener('visibilitychange', () => {
   log('App ' + (document.hidden ? 'in background' : 'di nuovo in primo piano'));
-  if (document.hidden) saveSess();
+  if (document.hidden) { saveSess(); hiddenAt = Date.now(); }
+  else if (sessionStart && hiddenAt && Date.now() - hiddenAt > 3 * 60e3) refreshCar();   // tornato dopo una sosta
   if (!document.hidden) { if (lock) wake(); if (ac && !paused) ac.resume(); }
 });
 
@@ -763,7 +766,7 @@ const findFuel = async km => {
 };
 $('#bFuel').onclick = () => findFuel(parseFloat($('#km').value));
 $('#km').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bFuel').click(); });
-const PREF = ['simPos', 'autoNav'];
+const PREF = ['simPos', 'autoNav', 'autoStart'];
 try { const pr = JSON.parse(localStorage.getItem('titan.pref') || '{}'); PREF.forEach(k => { if (k in pr) $('#' + k).checked = pr[k]; }); } catch {}
 PREF.forEach(k => $('#' + k).addEventListener('change', () => {
   try { localStorage.setItem('titan.pref', JSON.stringify(Object.fromEntries(PREF.map(x => [x, $('#' + x).checked])))); } catch {}
@@ -802,12 +805,10 @@ const ago = iso => {
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
   return m < 60 ? `${m} min fa` : m < 1440 ? `${Math.round(m / 60)} h fa` : `${Math.round(m / 1440)} giorni fa`;
 };
-/* autonomia stimata: dato Toyota meno i km fatti col GPS da quando hai tirato la leva
-   (solo se il dato Toyota è precedente alla partenza, cioè è quello di quando hai parcheggiato) */
+/* autonomia stimata: ultimo dato Toyota (= quando hai spento l'auto) meno i km fatti col GPS da allora */
 const estRange = () => {
   if (!car || car.range_km == null) return null;
-  const fresh = sessionStart && new Date(car.updated || car.loc_time || 0) > sessionStart;
-  return Math.max(0, car.range_km - (fresh ? 0 : sessionKm));
+  return Math.max(0, car.range_km - sessionKm);
 };
 const carLine = () => {
   const r = Math.round(estRange());
@@ -827,7 +828,10 @@ const loadCar = async (silent = false) => {
   const key = $('#carKey').value.trim();
   if (!key) { if (!silent) $('#carInfo').textContent = 'Inserisci la chiave Titan.'; return null; }
   try {
-    const r = await fetchT(CAR_URL + '?t=' + Date.now(), {cache: 'no-store'}, 10000);
+    const tok = ghTok();
+    const r = tok
+      ? await fetchT(`${GH_API}/contents/car.enc.json?ref=main`, {headers: {Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github.raw'}, cache: 'no-store'}, 10000)
+      : await fetchT(CAR_URL + '?t=' + Date.now(), {cache: 'no-store'}, 10000);
     if (r.status === 404) { $('#carInfo').textContent = 'Ancora nessun dato: il job su GitHub non ha ancora salvato nulla.'; return null; }
     if (!r.ok) throw new Error('GitHub ' + r.status);
     const e = await r.json();
@@ -835,6 +839,7 @@ const loadCar = async (silent = false) => {
     const k = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(e.salt), iterations: e.iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
     car = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(e.iv)}, k, b64(e.ct))));
     try { localStorage.setItem('titan.carkey', key); } catch {}
+    carEvent(car);
     renderCar();
     log(`Dati auto: ${car.fuel_pct}% · ${car.range_km} km di autonomia · inviati ${ago(car.loc_time || car.updated)}`);
     return car;
@@ -883,9 +888,49 @@ const locateCar = async () => {
   await speak(`Ultima posizione nota, ${ago(car.loc_time)}. Ti porto lì a piedi.`);
   location.href = `comgooglemaps://?daddr=${car.lat},${car.lon}&directionsmode=walking`;
 };
-$('#bCar').onclick = () => loadCar();
+$('#bCar').onclick = () => { lastRefresh = 0; refreshCar(); };
 $('#carKey').addEventListener('keydown', e => { if (e.key === 'Enter') loadCar(); });
-loadCar(true);   // pre-carico appena apri l'app (mentre vai verso la macchina)
+
+/* sosta e rifornimento: l'auto manda un dato nuovo solo quando la spegni */
+let prevCar = null, carRefresh = null, lastRefresh = 0, hiddenAt = 0;
+try { prevCar = JSON.parse(localStorage.getItem('titan.lastcar') || 'null'); } catch {}
+const carEvent = c => {
+  const p = prevCar;
+  prevCar = {fuel_pct: c.fuel_pct, range_km: c.range_km, loc_time: c.loc_time};
+  try { localStorage.setItem('titan.lastcar', JSON.stringify(prevCar)); } catch {}
+  if (!p || !c.loc_time || c.loc_time === p.loc_time) return;
+  sessionKm = 0; lastFix = null; saveSess();   // nuovo punto di partenza per la stima
+  log(`Sosta rilevata: serbatoio ${p.fuel_pct}% → ${c.fuel_pct}%, autonomia ${p.range_km} → ${c.range_km} km`);
+  if (sessionStart && c.fuel_pct != null && p.fuel_pct != null && c.fuel_pct - p.fuel_pct >= 10)
+    speak(`Rifornimento effettuato, pilota. Serbatoio al ${c.fuel_pct} per cento, autonomia ${Math.round(c.range_km)} chilometri.`);
+};
+
+/* lettura su richiesta: Titan fa partire il job GitHub, aspetta che finisca e scarica il dato */
+const GH_API = 'https://api.github.com/repos/lucchesigiorgio-spec/titan';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+try { $('#ghTok').value = localStorage.getItem('titan.ghtok') || ''; } catch {}
+$('#ghTok').addEventListener('change', () => { try { localStorage.setItem('titan.ghtok', $('#ghTok').value.trim()); } catch {} });
+const ghTok = () => $('#ghTok').value.trim();
+const refreshCar = () => carRefresh = (async () => {
+  const tok = ghTok();
+  if (!tok || Date.now() - lastRefresh < 3 * 60e3 || !$('#carKey').value.trim()) return loadCar(true);
+  lastRefresh = Date.now();
+  const t0 = Date.now() - 10000;
+  try {
+    const h = {Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json'};
+    const r = await fetchT(`${GH_API}/actions/workflows/toyota.yml/dispatches`, {method: 'POST', headers: h, body: JSON.stringify({ref: 'main'})}, 10000);
+    if (r.status !== 204) throw new Error('GitHub ' + r.status + (r.status === 401 || r.status === 403 ? ' (token non valido o senza permesso Actions)' : ''));
+    log('Lettura MyToyota avviata');
+    $('#carInfo').textContent = 'Leggo i dati dalla Toyota…';
+    for (let i = 0; i < 30; i++) {
+      await sleep(5000);
+      const j = await (await fetchT(`${GH_API}/actions/workflows/toyota.yml/runs?per_page=5&event=workflow_dispatch`, {headers: h, cache: 'no-store'}, 8000)).json();
+      const run = (j.workflow_runs || []).find(x => Date.parse(x.created_at) >= t0);
+      if (run && run.status === 'completed') { log('Lettura MyToyota: ' + (run.conclusion === 'success' ? 'ok' : run.conclusion)); break; }
+    }
+  } catch (e) { log('Aggiornamento Toyota non avviato: ' + (e.message || e)); }
+  return loadCar(true);
+})();
 
 /* ---------- distributore SULLA STRADA verso una destinazione ---------- */
 const geocode = async (q, near) => {
@@ -1090,6 +1135,7 @@ const engage = () => {
     await speak(f.length ? `Attenzione, pilota: ${f[0]}.` : 'Tutti i sistemi operativi.');
     await loadCar(true);
     startTrip();
+    await Promise.race([carRefresh || loadCar(true), sleep(8000)]);
     const r = estRange();
     if (r == null) return;
     if (r < LOW_KM) { await speak(`Autonomia bassa: ${Math.round(r)} chilometri. Cerco un Enilive.`); findFuel(r); }
@@ -1111,10 +1157,18 @@ if (live) {
     $('#resume').hidden = true;
     initAudio(); ac.resume(); startMedia(); wake();
     startTrip(false);
-    await loadCar(true);
     await speak('Riprendo, pilota.');
+    if (Date.now() - live.last > 3 * 60e3) refreshCar(); else loadCar(true);
     if (voiceReady) pregen();
   };
+} else if (!$('#autoStart').checked) {
+  // avvio automatico spento: niente rituale, niente letture, finché non lo chiedi tu
+  $('#resume').innerHTML = 'TITAN IN STANDBY<br>Tocca per avviare<small>Avvio automatico spento</small>';
+  $('#resume').hidden = false;
+  $('#resume').onclick = () => { $('#resume').hidden = true; refreshCar(); };
+  log('Standby: avvio automatico spento');
+} else {
+  refreshCar();   // mentre vai verso la macchina: chiedo subito i dati a Toyota
 }
 
 loadVoice().then(() => { if (voiceReady && ac) pregen(); });

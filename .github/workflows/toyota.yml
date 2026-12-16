@@ -2,7 +2,7 @@ name: Dati Toyota
 
 on:
   schedule:
-    - cron: "*/15 * * * *"   # ogni 15 minuti (GitHub può ritardare qualche minuto)
+    - cron: "17 */6 * * *"    # solo riserva, ogni 6 ore: di norma è Titan ad avviarlo quando sali in macchina
   workflow_dispatch:          # avvio a mano dalla scheda Actions
 
 permissions:

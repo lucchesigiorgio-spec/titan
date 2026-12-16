@@ -460,12 +460,34 @@ const synth = async text => {
   log(`Sintesi ${Math.round(performance.now() - t0)} ms: "${text.slice(0, 40)}"`);
   return buf;
 };
-const pregen = async () => { for (const p of REC) { try { await synth(p); } catch {} } log('Frasi fisse pre-generate'); };
+const pregen = async () => { for (const p of [...REC, ...Object.values(VAR).flat()]) { try { await synth(p); } catch {} } log('Frasi fisse e varianti pre-generate'); };
 
 /* ---------- coda parlato + pausa ---------- */
 const queue = [];
 let busy = false, paused = false, curSrc = null;
-const speak = text => new Promise(res => { queue.push({text, res}); pump(); });
+/* ---------- frasario: stesse risposte, parole diverse (da aggiornare ogni tanto) ----------
+   La prima versione di ogni frase è quella già registrata; le varianti vengono sintetizzate con Piper. */
+const VAR = {
+  [GREET]: ['Link neurale attivo. Bentornato a bordo, pilota.', 'Sincronizzazione completata. Pronto quando lo sei tu, pilota.', 'Pilota rilevato. Collegamento stabilito.', 'Protocollo di avvio completato. Bentornato, pilota.', 'Sistemi agganciati. È bello rivederti, pilota.'],
+  'Elaborazione in corso, pilota.': ['Un momento, pilota. Sto calcolando.', 'Analisi in corso.', 'Ricevuto. Elaboro i dati.', 'Sto controllando, pilota.'],
+  'Tutti i sistemi operativi.': ['Sistemi nominali. Pronti a partire.', 'Diagnostica completata. Nessuna anomalia.', 'Tutto in ordine, pilota.', 'Sistemi verdi su tutta la linea.'],
+  'Ti ascolto, pilota.': ['Dimmi, pilota.', 'In ascolto.', 'Pronto a ricevere ordini.', 'Sì, pilota?'],
+  'Riprendo, pilota.': ['Collegamento ripristinato.', 'Di nuovo in linea, pilota.', 'Riprendo da dove eravamo.'],
+  'Non ho capito, pilota. Ripeti.': ['Segnale disturbato, pilota. Puoi ripetere?', 'Comando non riconosciuto. Riprova.', 'Non ho afferrato, pilota.'],
+  'Ricevuto, pilota. Titan in standby.': ['Ricevuto. Titan in standby.', 'Nessuna rotta. Resto in attesa, pilota.', 'Giro libero confermato. Standby.', 'Capito. Mi metto in standby, chiamami quando serve.'],
+  'Imposto la navigazione.': ['Rotta impostata.', 'Navigazione avviata, pilota.', 'Coordinate inviate a Maps.'],
+  'Ricevuto. Imposto la navigazione.': ['Ricevuto. Rotta impostata.', 'Confermato. Ti porto lì.', 'Affermativo. Navigazione avviata.'],
+  'Sessione chiusa. Alla prossima, pilota.': ['Missione conclusa. Alla prossima, pilota.', 'Sessione terminata. Riposo meritato, pilota.', 'Fine collegamento. A presto, pilota.'],
+  'Ciao, pilota.': ['Salve, pilota.', 'Eccomi, pilota.', 'Presente, pilota.']
+};
+const lastVar = {};
+const vary = text => {
+  const v = VAR[text]; if (!v) return text;
+  const all = [text, ...v]; let i;
+  do { i = Math.floor(Math.random() * all.length); } while (i === lastVar[text]);
+  lastVar[text] = i; return all[i];
+};
+const speak = text => new Promise(res => { queue.push({text: vary(text), res}); pump(); });
 const pump = async () => {
   if (busy || paused || !queue.length) return;
   busy = true;
@@ -476,7 +498,7 @@ const pump = async () => {
       if (!cache.has(text)) setState('pensa');
       const buf = await synth(text);
       await new Promise(res => {
-        const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = P.pitch;
+        const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = P.pitch * (1 + (Math.random() - .5) * .03);   // leggera variazione di tono a ogni frase
         s.connect(inp); s.onended = res; curSrc = s; setState('parla'); s.start();
       });
     } else if (!('speechSynthesis' in window)) {
@@ -830,7 +852,7 @@ const renderCar = () => {
   $('#carInfo').innerHTML =
     `<b style="color:var(--y2)">${r != null ? Math.round(r) + ' km' : '—'}</b> di autonomia` +
     (sessionKm > .05 ? ` <span class="note">(dato Toyota ${Math.round(car.range_km)} km, −${sessionKm.toFixed(1)} km percorsi)</span>` : '') +
-    `<br>Serbatoio ${car.fuel_pct ?? '—'}% · ${car.odometer_km != null ? Math.round(car.odometer_km).toLocaleString('it-IT') + ' km totali' : ''}` +
+    `<br>Serbatoio ${car.fuel_pct ?? '—'}% · ${car.battery_pct != null ? 'Batteria ibrida ' + Math.round(car.battery_pct) + '% · ' : ''}${car.odometer_km != null ? Math.round(car.odometer_km).toLocaleString('it-IT') + ' km totali' : ''}` +
     `<br><span class="note">Dato inviato dall'auto ${ago(car.loc_time || car.updated)}</span>` +
     (car.lat != null ? `<br><a href="https://www.google.com/maps/search/?api=1&query=${car.lat},${car.lon}">Dove hai parcheggiato</a>` : '');
 };

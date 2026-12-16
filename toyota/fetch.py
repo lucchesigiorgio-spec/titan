@@ -56,6 +56,7 @@ async def read_car() -> dict:
             "fuel_pct": safe(lambda: dash.fuel_level),
             "range_km": safe(lambda: dash.fuel_range) or safe(lambda: dash.range),
             "odometer_km": safe(lambda: dash.odometer),
+            "battery_pct": safe(lambda: dash.battery_level),  # batteria ibrida: solo se la Aygo X la invia
             "lat": safe(lambda: loc.latitude),
             "lon": safe(lambda: loc.longitude),
             "loc_time": ts.isoformat() if ts else None,

@@ -88,13 +88,27 @@ section{background:var(--panel);border:2px solid var(--line);border-radius:8px;p
 .grid button{text-align:left;font-size:15px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row>*{flex:1 1 160px}
-input[type=text]{font:inherit;font-size:16px;background:#0d0d0b;color:var(--ink);border:2px solid var(--line);border-radius:6px;padding:10px;min-height:48px;width:100%}
+input[type=text],input[type=number],input[type=password]{font:inherit;font-size:16px;background:#0d0d0b;color:var(--ink);border:2px solid var(--line);border-radius:6px;padding:10px;min-height:48px;width:100%}
 label.fx{display:grid;grid-template-columns:8.5em 1fr 3.5em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
 label.fx output{text-align:right;color:var(--y2)}
 input[type=range]{accent-color:var(--y);width:100%;height:32px}
 #log{font:13px/1.45 ui-monospace,Menlo,monospace;color:var(--dim);max-height:280px;overflow:auto;white-space:pre-wrap;margin:0}
 .note{font-size:13px;color:var(--dim);margin:8px 0 0}
 a{color:var(--y2)}
+
+details.adv{margin-top:10px}
+details.adv summary{cursor:pointer;color:var(--dim);min-height:44px;display:flex;align-items:center;font-size:14px}
+label.tog{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:15px;color:var(--dim)}
+label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:none}
+#fuelOut{margin-top:10px}
+.st{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.st small{grid-column:1/-1;color:var(--dim)}
+.st.pick b{color:var(--y2)}
+.st.pick b::before{content:"▶ ";color:var(--y2)}
+.st a{white-space:nowrap}
+.chk h3{font-size:13px;color:var(--y);margin:14px 0 2px;letter-spacing:.06em}
+.chk label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.chk label:has(input:checked){color:var(--dim);text-decoration:line-through}
 
 /* rituale */
 #ritual{position:fixed;inset:0;z-index:10;background:var(--bg);display:grid;place-items:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top))}
@@ -168,6 +182,38 @@ a{color:var(--y2)}
   </div>
 
   <section>
+    <h2>Dati auto · MyToyota</h2>
+    <div id="carInfo" class="note" style="font-size:15px;color:var(--ink)">Nessun dato auto.</div>
+    <div class="row" style="margin-top:10px">
+      <input type="password" id="carKey" autocomplete="off" placeholder="Chiave Titan (la stessa di TITAN_KEY)">
+      <button id="bCar" style="flex:0 0 auto">Aggiorna</button>
+    </div>
+    <p class="note">I dati arrivano da MyToyota ogni 15 minuti, cifrati. L'auto li invia quando la spegni; mentre guidi Titan scala i chilometri col GPS.</p>
+  </section>
+
+  <section>
+    <h2>Rifornimento</h2>
+    <div class="row">
+      <input type="number" id="km" inputmode="decimal" min="1" max="900" placeholder="Autonomia in km">
+      <button id="bFuel" style="flex:0 0 auto">Trova Enilive</button>
+    </div>
+    <label class="tog"><input type="checkbox" id="simPos"> Posizione simulata (Tivoli centro) per i test a casa</label>
+    <label class="tog"><input type="checkbox" id="autoNav" checked> Apri Google Maps da solo dopo la risposta</label>
+    <div id="fuelOut"></div>
+    <p class="note">A voce: "Titan, ho 28 chilometri di autonomia". Sceglie l'Enilive aperto più vicino su strada, con margine del 15%; sotto i 10 km prende il distributore aperto più vicino di qualunque marca.</p>
+  </section>
+
+  <section>
+    <h2>Luoghi</h2>
+    <textarea id="places" rows="4" spellcheck="false" style="font:inherit;font-size:16px;width:100%;background:#0d0d0b;color:var(--ink);border:2px solid var(--line);border-radius:6px;padding:10px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="dest" placeholder="Dove vuoi andare? (es. casa)">
+      <button id="bGo" style="flex:0 0 auto">Portami</button>
+    </div>
+    <p class="note">Un luogo per riga, nella forma <b>nome = indirizzo</b>. A voce: "Titan, portami a casa". Se il nome non è in lista, cerca quello che hai detto direttamente su Google Maps.</p>
+  </section>
+
+  <section>
     <h2>Frasi rapide</h2>
     <div class="grid" id="phrases"></div>
     <div class="row" style="margin-top:10px">
@@ -178,15 +224,29 @@ a{color:var(--y2)}
 
   <section>
     <h2>Voce del Titan</h2>
-    <div id="fx"></div>
-    <div class="row" style="margin-top:8px">
+    <div class="row">
+      <button id="pBT">BT · calma</button>
+      <button id="pSC">Scorch · ruvida</button>
       <button id="bTry">Prova voce</button>
-      <button id="bReset">Valori iniziali</button>
+    </div>
+    <details class="adv">
+      <summary>Regolazione fine (per dopo)</summary>
+      <div id="fx"></div>
+      <button id="bReset">Torna al preset</button>
+    </details>
+  </section>
+
+  <section class="chk">
+    <h2>Procedura di test</h2>
+    <div id="tests"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="bCopy">Copia registro</button>
+      <button id="bTReset">Azzera spunte</button>
     </div>
   </section>
 
   <section>
-    <h2>Test fase 1</h2>
+    <h2>Strumenti di test</h2>
     <div class="grid">
       <button id="tSim">Simula parola "Titan"</button>
       <button id="tMedia">Attiva tasti volante</button>
@@ -221,17 +281,27 @@ const PHRASES = [
   'Riprendo, pilota.',
   'Non ho capito, pilota. Ripeti.'
 ];
-const FX0 = {pitch:.86, metal:.45, mod:55, radio:.35, rev:.22, vol:1};
+/* Preset ispirati ai Titan di Titanfall 2: voce appena più grave, doppiata,
+   compressa e "da abitacolo". Niente modulazione forte, che spezzettava le parole. */
+const PRESETS = {
+  bt: {pitch:.94, body:4, dbl:.35, metal:.08, mod:95, radio:.2, rev:.14, vol:1.1},
+  sc: {pitch:.9, body:6, dbl:.45, metal:.2, mod:70, radio:.38, rev:.2, vol:1.1}
+};
 const FXDEF = [
-  ['pitch','Tono',.6,1.2,.01],
+  ['pitch','Tono',.75,1.1,.01],
+  ['body','Corpo',0,10,.1],
+  ['dbl','Doppia voce',0,1,.01],
   ['metal','Metallo',0,1,.01],
-  ['mod','Frequenza metallo',10,150,1],
-  ['radio','Effetto radio',0,1,.01],
-  ['rev','Riverbero',0,1,.01],
+  ['mod','Freq. metallo',20,200,1],
+  ['radio','Radio',0,1,.01],
+  ['rev','Abitacolo',0,1,.01],
   ['vol','Volume',0,1.6,.01]
 ];
-let P = {...FX0};
-try { Object.assign(P, JSON.parse(localStorage.getItem('titan.fx') || '{}')); } catch {}
+let preset = 'bt';
+try { preset = localStorage.getItem('titan.preset') || 'bt'; } catch {}
+if (!PRESETS[preset]) preset = 'bt';
+let P = {...PRESETS[preset]};
+try { Object.assign(P, JSON.parse(localStorage.getItem('titan.fx2') || '{}')); } catch {}
 
 /* ---------- registro ---------- */
 const logEl = $('#log');
@@ -261,15 +331,20 @@ const chip = (id, txt, cls) => { const c = $(id); c.textContent = txt; c.classNa
 setInterval(() => { $('#clock').textContent = new Date().toTimeString().slice(0,5); }, 1000);
 
 /* ---------- audio ---------- */
-let ac, inp, dry, ring, ringAmt, osc, hp, lp, shaper, wet, conv, master, an;
+let ac, inp, dry, ring, ringAmt, osc, hp, lp, shaper, wet, conv, master, an, dly, dbl, shelf, pres, comp;
 const shapeCurve = k => {
   const n = 1024, c = new Float32Array(n);
   for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
   return c;
 };
 const impulse = () => {
-  const len = ac.sampleRate * 1.8, b = ac.createBuffer(2, len, ac.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * (1 - i/len) ** 3; }
+  // riverbero corto e metallico, come dentro un abitacolo chiuso
+  const sr = ac.sampleRate, len = Math.round(sr * .5), b = ac.createBuffer(2, len, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch), k = Math.round(sr * (ch ? .0071 : .0063));
+    for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * (1 - i/len) ** 4;
+    for (let i = k; i < len; i++) d[i] += d[i - k] * .5;
+  }
   return b;
 };
 const initAudio = () => {
@@ -278,15 +353,24 @@ const initAudio = () => {
   inp = ac.createGain(); dry = ac.createGain(); ring = ac.createGain(); ringAmt = ac.createGain();
   ring.gain.value = 0; osc = ac.createOscillator(); osc.type = 'sine'; osc.connect(ring.gain); osc.start();
   const sum = ac.createGain();
+  // doppia voce: copia ritardata di ~11 ms che ondeggia piano (effetto sintetico)
+  dly = ac.createDelay(.05); dly.delayTime.value = .011; dbl = ac.createGain();
+  const lfo = ac.createOscillator(), lfoAmt = ac.createGain();
+  lfo.frequency.value = .35; lfoAmt.gain.value = .0015; lfo.connect(lfoAmt).connect(dly.delayTime); lfo.start();
   hp = ac.createBiquadFilter(); hp.type = 'highpass';
+  shelf = ac.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 170;
+  pres = ac.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 2400; pres.Q.value = .9;
   lp = ac.createBiquadFilter(); lp.type = 'lowpass';
   shaper = ac.createWaveShaper();
+  comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -22; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .2;
   conv = ac.createConvolver(); conv.buffer = impulse(); wet = ac.createGain();
   master = ac.createGain(); an = ac.createAnalyser(); an.fftSize = 512;
   inp.connect(dry).connect(sum);
+  inp.connect(dly).connect(dbl).connect(sum);
   inp.connect(ring).connect(ringAmt).connect(sum);
-  sum.connect(hp).connect(lp).connect(shaper);
-  shaper.connect(master); shaper.connect(conv).connect(wet).connect(master);
+  sum.connect(hp).connect(shelf).connect(pres).connect(lp).connect(shaper).connect(comp);
+  comp.connect(master); comp.connect(conv).connect(wet).connect(master);
   master.connect(an).connect(ac.destination);
   applyFx();
   ac.onstatechange = () => log('Audio: ' + ac.state);
@@ -295,16 +379,19 @@ const initAudio = () => {
   meter();
   log('Audio inizializzato (' + ac.sampleRate + ' Hz)');
 };
-const applyFx = () => {
-  try { localStorage.setItem('titan.fx', JSON.stringify(P)); } catch {}
+const applyFx = (save = false) => {
+  if (save) { try { localStorage.setItem('titan.fx2', JSON.stringify(P)); } catch {} }
   if (!ac) return;
-  dry.gain.value = 1 - P.metal * .75;
-  ringAmt.gain.value = P.metal * 1.6;
+  dry.gain.value = 1 - P.metal * .6;
+  ringAmt.gain.value = P.metal * 1.4;
   osc.frequency.value = P.mod;
-  hp.frequency.value = 60 + P.radio * 450;
-  lp.frequency.value = 14000 - P.radio * 10800;
-  shaper.curve = shapeCurve(P.radio * 30);
-  wet.gain.value = P.rev * .9;
+  dbl.gain.value = P.dbl * .7;
+  hp.frequency.value = 80 + P.radio * 420;
+  shelf.gain.value = P.body;
+  pres.gain.value = 2 + P.radio * 4;
+  lp.frequency.value = 13000 - P.radio * 8500;
+  shaper.curve = shapeCurve(P.radio * 14);
+  wet.gain.value = P.rev;
   master.gain.value = P.vol;
 };
 const meter = () => {
@@ -369,11 +456,11 @@ const pregen = async () => { for (const p of REC) { try { await synth(p); } catc
 /* ---------- coda parlato + pausa ---------- */
 const queue = [];
 let busy = false, paused = false, curSrc = null;
-const speak = text => { queue.push(text); pump(); };
+const speak = text => new Promise(res => { queue.push({text, res}); pump(); });
 const pump = async () => {
   if (busy || paused || !queue.length) return;
   busy = true;
-  const text = queue.shift();
+  const {text, res: done} = queue.shift();
   $('#say').textContent = text;
   try {
     if (ac && (voiceReady || recFile(text))) {
@@ -392,7 +479,7 @@ const pump = async () => {
       });
     }
   } catch (e) { log('ERRORE voce: ' + (e.message || e)); }
-  curSrc = null; busy = false;
+  curSrc = null; busy = false; done();
   if (!paused) setState(armed ? 'ascolta' : 'idle');
   pump();
 };
@@ -412,7 +499,7 @@ const setPause = on => {
 };
 
 /* ---------- comandi ---------- */
-let armed = false;
+let armed = false, fuelAsk = false;
 const reply = t => speak(t);
 const command = raw => {
   const t = raw.toLowerCase();
@@ -424,9 +511,27 @@ const command = raw => {
     reply('Autodistruzione tra tre. Due. Uno.'); reply('Scherzavo, pilota. Sessione chiusa.');
     return setTimeout(() => location.reload(), 9000);
   }
-  if (/scorch/.test(t)) { document.body.classList.toggle('scorch'); return reply(document.body.classList.contains('scorch') ? 'Modalità Scorch. Tenetevi forte.' : 'Modalità Scorch disattivata.'); }
+  if (/scorch/.test(t)) {
+    const on = document.body.classList.toggle('scorch');
+    setPreset(on ? 'sc' : preset, false);
+    return reply(on ? 'Modalità Scorch. Tenetevi forte.' : 'Modalità Scorch disattivata.');
+  }
+  const kmM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:km|chilometr)/);
+  if (fuelAsk) { fuelAsk = false; const n = t.match(/\d+(?:[.,]\d+)?/); if (n) return findFuel(parseFloat(n[0].replace(',', '.'))); }
+  if (kmM) return findFuel(parseFloat(kmM[1].replace(',', '.')));
+  const est = estRange();
+  if (/dov.? (è|e) (la )?macchina|dove ho parcheggiato|trova (la )?macchina|locate/.test(t)) return locateCar();
+  if (est != null && /(trova|cerca|portami|andiamo|vai).*(benzin|distribut|enilive|rifornim)|rifornimento|fare benzina/.test(t)) return findFuel(est);
+  if (est != null && /autonomia|serbatoio|carburante|benzina|quanta/.test(t)) return reply(carLine());
+  if (/benzina|carburante|rifornimento|distributore|enilive|autonomia|serbatoio/.test(t)) {
+    fuelAsk = true; armed = true;
+    clearTimeout(arm.t); arm.t = setTimeout(() => { armed = false; fuelAsk = false; if (!busy && !paused) setState('idle'); }, 14000);
+    return reply('Quanti chilometri di autonomia, pilota?').then(() => { if (!micOn && !paused) startMic(false); });
+  }
+  const go = t.match(/(?:portami|andiamo|vai|naviga(?:zione)?|imposta (?:la )?rotta)\s+(?:verso\s+|per\s+)?(?:a|al|allo|alla|ai|agli|alle|in|da|dal|dalla)?\s*(.+)/);
+  if (go) return navTo(go[1]);
   if (/stato|test|prova|sistemi/.test(t)) return reply('Tutti i sistemi operativi.');
-  if (/benzina|carburante|musica|parcheggi|portami|registra|segna|meteo|traffico/.test(t)) return reply('Funzione non ancora collegata, pilota. Arriva nella prossima fase.');
+  if (/musica|parcheggi|registra|segna|meteo|traffico/.test(t)) return reply('Funzione non ancora collegata, pilota. Arriva nella prossima fase.');
   if (/ciao|salve|buongiorno|buonasera/.test(t)) return reply('Ciao, pilota.');
   reply('Non ho capito, pilota. Ripeti.');
 };
@@ -507,6 +612,286 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { if (lock) wake(); if (ac && !paused) ac.resume(); }
 });
 
+/* ---------- rifornimento ---------- */
+// Dati: OpenStreetMap (Overpass) per i distributori e gli orari, OSRM per le distanze su strada. Gratis, senza chiavi.
+const SIM = {lat: 41.9637, lon: 12.7980, sim: true};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fetchT = async (url, opt = {}, ms = 15000) => {
+  const c = new AbortController(), id = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, {...opt, signal: c.signal}); } finally { clearTimeout(id); }
+};
+const getPos = () => new Promise((res, rej) => {
+  if ($('#simPos').checked) return res(SIM);
+  if (!('geolocation' in navigator)) return rej(new Error('GPS non disponibile'));
+  navigator.geolocation.getCurrentPosition(
+    p => res({lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy}),
+    e => rej(new Error('GPS: ' + e.message)),
+    {enableHighAccuracy: true, timeout: 12000, maximumAge: 60000});
+});
+const hav = (a, b) => {
+  const r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r;
+  const h = Math.sin(dLa/2) ** 2 + Math.cos(a.lat*r) * Math.cos(b.lat*r) * Math.sin(dLo/2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+/* orari OSM: gestisce i casi comuni (24/7, giorni, fasce, off). Se non capisce: null = non verificato */
+const ORD = ['Mo','Tu','We','Th','Fr','Sa','Su'];
+const ohOpen = (s, d = new Date()) => {
+  if (!s) return null;
+  s = s.trim();
+  if (/^24\/7$/.test(s)) return true;
+  const today = (d.getDay() + 6) % 7, mins = d.getHours() * 60 + d.getMinutes();
+  let res = null, matched = false, any = false;
+  for (let r of s.split(/;|\|\|/)) {
+    r = r.trim().replace(/,\s*PH\b/g, '');
+    if (!r || /^(PH|SH)\b/.test(r) || r.includes('"')) continue;
+    const m = r.match(/^((?:Mo|Tu|We|Th|Fr|Sa|Su)(?:\s*-\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))?(?:\s*,\s*(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:\s*-\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))?)*)?\s*(.*)$/);
+    if (!m) return null;
+    any = true;
+    if (m[1]) {
+      const days = new Set();
+      for (const part of m[1].split(',')) {
+        const [a, b] = part.split('-').map(x => ORD.indexOf(x.trim()));
+        if (b === undefined) days.add(a); else for (let i = a; ; i = (i + 1) % 7) { days.add(i); if (i === b) break; }
+      }
+      if (!days.has(today)) continue;
+    }
+    const t = m[2].trim();
+    matched = true;
+    if (/^(off|closed)$/i.test(t)) { res = false; continue; }
+    if (!t || t === '24/7' || t === '00:00-24:00') { res = true; continue; }
+    const rg = t.split(',').map(x => x.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\+?$/));
+    if (rg.some(x => !x)) return null;
+    res = rg.some(([, h1, m1, h2, m2]) => {
+      const a = +h1 * 60 + +m1, b = +h2 * 60 + +m2;
+      return b > a ? mins >= a && mins < b : (mins >= a || mins < b);
+    });
+  }
+  if (!any) return null;
+  return matched ? res : false;
+};
+const roadDist = async (pos, list) => {
+  try {
+    const coords = [pos, ...list].map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+    const r = await fetchT(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`, {}, 12000);
+    const j = await r.json();
+    if (j.code !== 'Ok') throw new Error(j.code);
+    list.forEach((s, i) => { s.road = j.distances[0][i + 1] / 1000; s.min = j.durations[0][i + 1] / 60; });
+    log('Distanze su strada calcolate (OSRM)');
+  } catch (e) { log("OSRM non disponibile (" + (e.message || e) + "): stima linea d'aria × 1,35"); }
+  list.forEach(s => { if (s.road == null || isNaN(s.road)) { s.road = s.air * 1.35; s.min = s.road / 45 * 60; s.est = true; } });
+};
+const fmtKm = k => k < 1 ? 'meno di un chilometro' : Math.round(k) === 1 ? 'un chilometro' : `${Math.round(k)} chilometri`;
+const navUrl = s => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving`;
+const openNav = s => { log(`Apro Google Maps verso ${s.name} (${s.lat.toFixed(5)}, ${s.lon.toFixed(5)})`); location.href = `comgooglemaps://?daddr=${s.lat},${s.lon}&directionsmode=driving`; };
+let fuelBusy = false;
+const findFuel = async km => {
+  if (fuelBusy || !(km > 0)) return;
+  fuelBusy = true; initAudio();
+  $('#km').value = km;
+  const out = $('#fuelOut');
+  out.innerHTML = '<p class="note">Cerco i distributori…</p>';
+  speak('Elaborazione in corso, pilota.');
+  log(`Rifornimento: autonomia ${km} km`);
+  try {
+    const pos = await getPos();
+    log(`Posizione ${pos.sim ? 'simulata' : 'GPS'}: ${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)}${pos.acc ? ` (±${Math.round(pos.acc)} m)` : ''}`);
+    const R = Math.round(Math.min(km, 50) * 1000);
+    const q = `[out:json][timeout:20];nwr["amenity"="fuel"](around:${R},${pos.lat},${pos.lon});out center tags;`;
+    const r = await fetchT('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 22000);
+    if (!r.ok) throw new Error('Overpass ' + r.status);
+    const st = ((await r.json()).elements || []).map(e => {
+      const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+      const label = [t.brand, t.name, t.operator].filter(Boolean).join(' ');
+      const eni = /enilive|\beni\b|agip/i.test(label);
+      return {lat, lon, eni, name: eni ? 'Enilive' : (t.brand || t.name || 'Distributore'), street: t['addr:street'] || '', town: t['addr:city'] || '', oh: t.opening_hours || '', open: ohOpen(t.opening_hours)};
+    }).filter(s => s.lat != null);
+    st.forEach(s => s.air = hav(pos, s));
+    st.sort((a, b) => a.air - b.air);
+    log(`Distributori nel raggio: ${st.length} (Enilive/Eni: ${st.filter(s => s.eni).length})`);
+    if (!st.length) { out.innerHTML = '<p class="note">Nessun distributore trovato nel raggio.</p>'; await speak(`Nessun distributore entro ${fmtKm(km)}, pilota.`); return; }
+    const cand = [...new Set([...st.slice(0, 10), ...st.filter(s => s.eni).slice(0, 8)])];
+    await roadDist(pos, cand);
+    cand.sort((a, b) => a.road - b.road);
+    const reach = km * .85, reserve = km <= 10;
+    const ok = cand.filter(s => s.road <= reach && s.open !== false);
+    const eniOk = ok.filter(s => s.eni);
+    const pick = (!reserve && eniOk.length) ? (eniOk.find(s => s.open === true) || eniOk[0]) : (ok.find(s => s.open === true) || ok[0]);
+    const openLbl = s => s.open === true ? 'aperto' : s.open === false ? 'chiuso ora' : 'orario non verificato';
+    out.innerHTML = cand.slice(0, 6).map(s => `<div class="st${s === pick ? ' pick' : ''}"><b>${esc(s.name)}</b><a href="${navUrl(s)}">${s.est ? '~' : ''}${s.road.toFixed(1)} km · ${Math.round(s.min)} min</a><small>${openLbl(s)}${s.street ? ' · ' + esc(s.street) : ''}${s.oh ? ' · ' + esc(s.oh) : ''}</small></div>`).join('');
+    if (!pick) {
+      await speak(`Nessun distributore aperto entro ${fmtKm(reach)}, pilota. Il più vicino è a ${fmtKm(cand[0].road)}.`);
+      return;
+    }
+    log(`Scelto: ${pick.name} ${pick.street} · ${pick.road.toFixed(1)} km · ${openLbl(pick)}${pick.oh ? ' (' + pick.oh + ')' : ''}`);
+    if (reserve) await speak('Riserva critica. Scelgo il distributore più vicino.');
+    else if (!pick.eni) await speak('Nessun Enilive raggiungibile con margine.');
+    const where = pick.street ? ` in ${pick.street}` : pick.town ? ` a ${pick.town}` : '';
+    await speak(`${pick.name}${where}, a ${fmtKm(pick.road)}, circa ${Math.max(1, Math.round(pick.min))} minuti.`);
+    await speak(pick.open === true ? 'Risulta aperto adesso.' : 'Orario non verificato, pilota.');
+    if ($('#autoNav').checked && !paused) { await speak('Imposto la navigazione.'); openNav(pick); }
+  } catch (e) {
+    log('ERRORE rifornimento: ' + (e.message || e));
+    out.innerHTML = `<p class="note">Errore: ${esc(e.message || e)}</p>`;
+    speak('Non riesco a cercare i distributori, pilota. Controlla la connessione.');
+  } finally { fuelBusy = false; }
+};
+$('#bFuel').onclick = () => findFuel(parseFloat($('#km').value));
+$('#km').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bFuel').click(); });
+const PREF = ['simPos', 'autoNav'];
+try { const pr = JSON.parse(localStorage.getItem('titan.pref') || '{}'); PREF.forEach(k => { if (k in pr) $('#' + k).checked = pr[k]; }); } catch {}
+PREF.forEach(k => $('#' + k).addEventListener('change', () => {
+  try { localStorage.setItem('titan.pref', JSON.stringify(Object.fromEntries(PREF.map(x => [x, $('#' + x).checked])))); } catch {}
+}));
+
+/* ---------- destinazioni ---------- */
+const PLACES0 = 'casa = Tivoli\nscuola = IIS Fermi Olivieri, Tivoli';
+try { $('#places').value = localStorage.getItem('titan.places') || PLACES0; } catch { $('#places').value = PLACES0; }
+$('#places').addEventListener('input', () => { try { localStorage.setItem('titan.places', $('#places').value); } catch {} });
+const places = () => $('#places').value.split('\n').map(l => l.split('=')).filter(p => p.length > 1 && p[0].trim() && p[1].trim())
+  .map(([k, ...v]) => ({key: k.trim().toLowerCase(), addr: v.join('=').trim()}));
+const navTo = async raw => {
+  initAudio();
+  const q = String(raw || '').trim().replace(/[.!?]+$/, '');
+  if (!q) return speak('Dove andiamo, pilota?');
+  const low = q.toLowerCase();
+  const p = places().find(x => low === x.key || low.includes(x.key));
+  const addr = p ? p.addr : q;
+  log(`Destinazione: "${q}" → ${p ? 'luogo salvato "' + p.key + '": ' : 'ricerca libera: '}${addr}`);
+  await speak(`Rotta per ${p ? p.key : q} impostata, pilota.`);
+  if (paused) return;
+  location.href = `comgooglemaps://?daddr=${encodeURIComponent(addr)}&directionsmode=driving`;
+};
+$('#bGo').onclick = () => navTo($('#dest').value);
+$('#dest').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bGo').click(); });
+
+/* ---------- dati auto (MyToyota, cifrati nel repo) ---------- */
+const CAR_URL = 'https://raw.githubusercontent.com/lucchesigiorgio-spec/titan/main/car.enc.json';
+const LOW_KM = 60;
+let car = null, sessionKm = 0, sessionStart = 0, lastFix = null, watchId = null;
+try { $('#carKey').value = localStorage.getItem('titan.carkey') || ''; } catch {}
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const ago = iso => {
+  if (!iso) return 'ora sconosciuta';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 60 ? `${m} min fa` : m < 1440 ? `${Math.round(m / 60)} h fa` : `${Math.round(m / 1440)} giorni fa`;
+};
+/* autonomia stimata: dato Toyota meno i km fatti col GPS da quando hai tirato la leva
+   (solo se il dato Toyota è precedente alla partenza, cioè è quello di quando hai parcheggiato) */
+const estRange = () => {
+  if (!car || car.range_km == null) return null;
+  const fresh = sessionStart && new Date(car.updated || car.loc_time || 0) > sessionStart;
+  return Math.max(0, car.range_km - (fresh ? 0 : sessionKm));
+};
+const carLine = () => {
+  const r = Math.round(estRange());
+  return `Autonomia ${r} chilometri${car.fuel_pct != null ? `, serbatoio al ${car.fuel_pct} per cento` : ''}.`;
+};
+const renderCar = () => {
+  if (!car) return;
+  const r = estRange();
+  $('#carInfo').innerHTML =
+    `<b style="color:var(--y2)">${r != null ? Math.round(r) + ' km' : '—'}</b> di autonomia` +
+    (sessionKm > .05 ? ` <span class="note">(dato Toyota ${Math.round(car.range_km)} km, −${sessionKm.toFixed(1)} km percorsi)</span>` : '') +
+    `<br>Serbatoio ${car.fuel_pct ?? '—'}% · ${car.odometer_km != null ? Math.round(car.odometer_km).toLocaleString('it-IT') + ' km totali' : ''}` +
+    `<br><span class="note">Dato inviato dall'auto ${ago(car.loc_time || car.updated)}</span>` +
+    (car.lat != null ? `<br><a href="https://www.google.com/maps/search/?api=1&query=${car.lat},${car.lon}">Dove hai parcheggiato</a>` : '');
+};
+const loadCar = async (silent = false) => {
+  const key = $('#carKey').value.trim();
+  if (!key) { if (!silent) $('#carInfo').textContent = 'Inserisci la chiave Titan.'; return null; }
+  try {
+    const r = await fetchT(CAR_URL + '?t=' + Date.now(), {cache: 'no-store'}, 10000);
+    if (r.status === 404) { $('#carInfo').textContent = 'Ancora nessun dato: il job su GitHub non ha ancora salvato nulla.'; return null; }
+    if (!r.ok) throw new Error('GitHub ' + r.status);
+    const e = await r.json();
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), 'PBKDF2', false, ['deriveKey']);
+    const k = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(e.salt), iterations: e.iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+    car = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(e.iv)}, k, b64(e.ct))));
+    try { localStorage.setItem('titan.carkey', key); } catch {}
+    renderCar();
+    log(`Dati auto: ${car.fuel_pct}% · ${car.range_km} km di autonomia · inviati ${ago(car.loc_time || car.updated)}`);
+    return car;
+  } catch (e) {
+    const msg = e.name === 'OperationError' ? 'Chiave sbagliata.' : 'Dati auto non raggiungibili: ' + (e.message || e);
+    $('#carInfo').textContent = msg; log(msg);
+    return null;
+  }
+};
+const startTrip = () => {
+  sessionStart = new Date(); sessionKm = 0; lastFix = null;
+  if (!('geolocation' in navigator) || watchId != null) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    const f = {lat: p.coords.latitude, lon: p.coords.longitude};
+    if (p.coords.accuracy > 40) return;
+    if (lastFix) {
+      const d = hav(lastFix, f);
+      if (d < .02) return;          // fermo / rumore GPS
+      if (d < 3) sessionKm += d;    // salti assurdi ignorati
+    }
+    lastFix = f; renderCar();
+  }, e => log('GPS viaggio: ' + e.message), {enableHighAccuracy: true, maximumAge: 5000});
+  log('Conteggio km del viaggio avviato');
+};
+const locateCar = async () => {
+  if (!car || car.lat == null) return reply('Non conosco la posizione della macchina, pilota.');
+  await speak(`Ultima posizione nota, ${ago(car.loc_time)}. Ti porto lì a piedi.`);
+  location.href = `comgooglemaps://?daddr=${car.lat},${car.lon}&directionsmode=walking`;
+};
+$('#bCar').onclick = () => loadCar();
+$('#carKey').addEventListener('keydown', e => { if (e.key === 'Enter') loadCar(); });
+loadCar(true);   // pre-carico appena apri l'app (mentre vai verso la macchina)
+
+/* ---------- autodiagnosi all'accensione ---------- */
+const selfTest = () => {
+  const fails = [];
+  if (!voiceReady) fails.push('voce Piper non pronta, uso la riserva');
+  if (!SR) fails.push('riconoscimento vocale assente');
+  if (!('wakeLock' in navigator)) fails.push('schermo sempre acceso non supportato');
+  if (!navigator.onLine) fails.push('nessuna connessione dati');
+  log('Autodiagnosi: ' + (fails.length ? fails.join('; ') : 'tutto ok'));
+  if (!$('#simPos').checked) getPos().then(p => log(`GPS agganciato (±${Math.round(p.acc)} m)`)).catch(e => log(e.message));
+  return fails;
+};
+
+/* ---------- procedura di test ---------- */
+const TESTS = [
+  ['A · A casa, telefono in mano', [
+    'Apri Titan dall’icona sulla Home, non da Safari',
+    'Rituale: tre interruttori e leva → lampo, "Bentornato, pilota" e autodiagnosi a voce',
+    'Voce: Prova voce con BT, poi con Scorch. Tieni quella che ti convince',
+    'Spunta Posizione simulata, scrivi 28 e premi Trova Enilive: risposta a voce e lista',
+    'Pulsante TITAN e di’ "ho 28 chilometri di autonomia": stessa risposta, solo a voce',
+    'Pulsante TITAN e di’ "benzina": chiede i km, rispondi "28"',
+    'PAUSA mentre parla: voce ferma e microfono spento; RIPRENDI continua',
+    'Scrivi il tuo indirizzo di casa nei Luoghi, poi Titan e di’ "portami a casa": si apre Google Maps sulla rotta']],
+  ['B · In auto, da fermo', [
+    'Telefono sul caricatore con CarPlay: la voce esce dalle casse',
+    'Attiva tasti volante: avanti = "Titan", play/pausa = pausa',
+    'Togli Posizione simulata: nel registro compare il GPS con la precisione in metri',
+    'Trova Enilive col GPS vero: Google Maps si apre sul CarPlay con la destinazione giusta',
+    'Torna su Titan: lo schermo resta acceso e il volto è in attesa']],
+  ['C · In marcia, solo voce', [
+    'Mai toccare il telefono: solo tasti volante e voce',
+    '"Titan, ho N chilometri di autonomia" con il valore vero del cruscotto',
+    'Il distributore scelto ha senso? Annota quale era',
+    'Da fermo, a fine giro: Copia registro e incollamelo in chat']]
+];
+let done = {};
+try { done = JSON.parse(localStorage.getItem('titan.tests') || '{}'); } catch {}
+$('#tests').innerHTML = TESTS.map(([h, items], g) => `<h3>${h}</h3>` + items.map((it, i) =>
+  `<label><input type="checkbox" data-k="${g}.${i}"${done[g + '.' + i] ? ' checked' : ''}><span>${it}</span></label>`).join('')).join('');
+$('#tests').addEventListener('change', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  done[k] = e.target.checked;
+  log(`Test ${k} ${e.target.checked ? 'superato' : 'da rifare'}: ${e.target.nextElementSibling.textContent}`);
+  try { localStorage.setItem('titan.tests', JSON.stringify(done)); } catch {}
+});
+$('#bTReset').onclick = () => { done = {}; try { localStorage.removeItem('titan.tests'); } catch {} $('#tests').querySelectorAll('input').forEach(c => c.checked = false); };
+$('#bCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(logEl.textContent); log('Registro copiato'); }
+  catch (e) { log('Copia non riuscita: ' + e.message); }
+};
+
 /* ---------- UI ---------- */
 $('#phrases').innerHTML = PHRASES.map((p, i) => `<button data-i="${i}">${p}</button>`).join('');
 $('#phrases').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { initAudio(); speak(PHRASES[b.dataset.i]); } });
@@ -516,10 +901,19 @@ $('#free').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bSay').
 $('#fx').innerHTML = FXDEF.map(([k, l, mn, mx, st]) =>
   `<label class="fx">${l}<input type="range" id="fx-${k}" min="${mn}" max="${mx}" step="${st}"><output id="o-${k}"></output></label>`).join('');
 const syncFx = () => FXDEF.forEach(([k]) => { $('#fx-' + k).value = P[k]; $('#o-' + k).textContent = (+P[k]).toFixed(k === 'mod' ? 0 : 2); });
-FXDEF.forEach(([k]) => $('#fx-' + k).addEventListener('input', e => { P[k] = +e.target.value; syncFx(); applyFx(); }));
+FXDEF.forEach(([k]) => $('#fx-' + k).addEventListener('input', e => { P[k] = +e.target.value; syncFx(); applyFx(true); }));
+const setPreset = (name, save = true) => {
+  P = {...PRESETS[name]};
+  if (save) { preset = name; try { localStorage.setItem('titan.preset', name); localStorage.removeItem('titan.fx2'); } catch {} }
+  syncFx(); applyFx(false);
+  $('#pBT').classList.toggle('on', name === 'bt'); $('#pSC').classList.toggle('on', name === 'sc');
+};
 syncFx();
+$('#pBT').classList.toggle('on', preset === 'bt'); $('#pSC').classList.toggle('on', preset === 'sc');
+$('#pBT').onclick = () => { initAudio(); setPreset('bt'); speak('Pilota, questa è la mia voce. Regolala come preferisci.'); };
+$('#pSC').onclick = () => { initAudio(); setPreset('sc'); speak('Pilota, questa è la mia voce. Regolala come preferisci.'); };
 $('#bTry').onclick = () => { initAudio(); speak('Pilota, questa è la mia voce. Regolala come preferisci.'); };
-$('#bReset').onclick = () => { P = {...FX0}; syncFx(); applyFx(); };
+$('#bReset').onclick = () => setPreset(preset);
 
 $('#bPause').onclick = () => { initAudio(); setPause(!paused); };
 $('#bTitan').onclick = () => { initAudio(); if (paused) setPause(false); arm(); };
@@ -562,7 +956,18 @@ const engage = () => {
   $('#ritual').classList.add('boot');
   setTimeout(() => $('#ritual').classList.add('gone'), matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 900);
   setState('link'); log('Modalità Pilota inserita');
-  setTimeout(() => { setState('idle'); speak(GREET); }, 1400);
+  setTimeout(async () => {
+    setState('idle');
+    await speak(GREET);
+    const f = selfTest();
+    await speak(f.length ? `Attenzione, pilota: ${f[0]}.` : 'Tutti i sistemi operativi.');
+    await loadCar(true);
+    startTrip();
+    const r = estRange();
+    if (r == null) return;
+    if (r < LOW_KM) { await speak(`Autonomia bassa: ${Math.round(r)} chilometri. Cerco un Enilive.`); findFuel(r); }
+    else speak(carLine());
+  }, 1400);
   if (voiceReady) pregen();
 };
 

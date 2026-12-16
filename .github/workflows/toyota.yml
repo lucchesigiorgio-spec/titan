@@ -1,0 +1,36 @@
+name: Dati Toyota
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # ogni 15 minuti (GitHub può ritardare qualche minuto)
+  workflow_dispatch:          # avvio a mano dalla scheda Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: toyota
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pytoyoda==7.0.3 cryptography
+      - name: Leggi MyToyota e cifra
+        env:
+          TOYOTA_USERNAME: ${{ secrets.TOYOTA_USERNAME }}
+          TOYOTA_PASSWORD: ${{ secrets.TOYOTA_PASSWORD }}
+          TITAN_KEY: ${{ secrets.TITAN_KEY }}
+        run: python toyota/fetch.py
+      - name: Salva se cambiato
+        run: |
+          git config user.name "titan-bot"
+          git config user.email "titan-bot@users.noreply.github.com"
+          git add car.enc.json
+          git diff --cached --quiet || (git commit -m "Dati auto aggiornati [skip ci]" && git push)

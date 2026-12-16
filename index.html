@@ -110,6 +110,10 @@ label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:non
 .chk label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 .chk label:has(input:checked){color:var(--dim);text-decoration:line-through}
 
+#resume{position:fixed;inset:0;z-index:11;width:100%;border:0;border-radius:0;background:rgba(10,10,10,.92);color:var(--y2);font-size:22px;font-weight:700;letter-spacing:.06em;display:grid;place-items:center;text-align:center;padding:24px}
+#resume[hidden]{display:none}
+#resume small{display:block;font-size:14px;color:var(--dim);font-weight:500;margin-top:8px;letter-spacing:0}
+
 /* rituale */
 #ritual{position:fixed;inset:0;z-index:10;background:var(--bg);display:grid;place-items:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top))}
 #ritual.gone{display:none}
@@ -156,6 +160,8 @@ label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:non
     <div id="mdl">Voce Piper: in caricamento…</div>
   </div>
 </div>
+
+<button id="resume" hidden>SESSIONE IN CORSO<br>Tocca per riprendere<small>Il rituale torna solo alla prossima partenza</small></button>
 
 <div class="wrap">
   <header>
@@ -253,6 +259,7 @@ label.tog input,.chk input{width:22px;height:22px;accent-color:var(--y);flex:non
       <button id="tWake">Schermo sempre acceso</button>
       <button id="tMaps">Apri Google Maps (test ritorno)</button>
       <button id="tClear">Pulisci registro</button>
+      <button id="tEnd">Termina sessione</button>
     </div>
     <p class="note">Comandi vocali di prova: "Titan, che ore sono", "Titan, stato", "Titan, pausa", "Titan, Scorch", "Titan, autodistruzione". Le altre funzioni rispondono "non ancora collegata".</p>
   </section>
@@ -507,7 +514,9 @@ const command = raw => {
   log('Comando: "' + raw + '"');
   if (/\b(ore|ora è|orario)\b/.test(t)) { const d = new Date(); return reply(`Sono le ${d.getHours()} e ${d.getMinutes()}, pilota.`); }
   if (/pausa|fermati/.test(t)) return setPause(true);
+  if (/fine (del )?viaggio|termina (la )?sessione|chiudi (la )?sessione|ho parcheggiato|siamo arrivati/.test(t)) return endSession();
   if (/autodistruzion/.test(t)) {
+    clearSess();
     reply('Autodistruzione tra tre. Due. Uno.'); reply('Scherzavo, pilota. Sessione chiusa.');
     return setTimeout(() => location.reload(), 9000);
   }
@@ -609,6 +618,7 @@ const wake = async () => {
 };
 document.addEventListener('visibilitychange', () => {
   log('App ' + (document.hidden ? 'in background' : 'di nuovo in primo piano'));
+  if (document.hidden) saveSess();
   if (!document.hidden) { if (lock) wake(); if (ac && !paused) ac.resume(); }
 });
 
@@ -817,8 +827,27 @@ const loadCar = async (silent = false) => {
     return null;
   }
 };
-const startTrip = () => {
-  sessionStart = new Date(); sessionKm = 0; lastFix = null;
+/* sessione di guida: sopravvive a Maps, al telefono sollevato e ai ricaricamenti.
+   Scade dopo 20 minuti senza Titan aperto (= auto parcheggiata) o con "Titan, fine viaggio". */
+const SESS_KEY = 'titan.session', SESS_TTL = 20 * 60e3;
+const saveSess = () => {
+  if (!sessionStart) return;
+  try { localStorage.setItem(SESS_KEY, JSON.stringify({start: sessionStart.toISOString(), km: sessionKm, last: Date.now(), scorch: document.body.classList.contains('scorch')})); } catch {}
+};
+const clearSess = () => { try { localStorage.removeItem(SESS_KEY); } catch {} };
+const readSess = () => {
+  try { const s = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); return s && Date.now() - s.last < SESS_TTL ? s : null; } catch { return null; }
+};
+setInterval(() => { if (!document.hidden) saveSess(); }, 30000);
+const endSession = async () => {
+  clearSess(); sessionStart = 0;
+  if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  log('Sessione chiusa');
+  await speak('Sessione chiusa. Alla prossima, pilota.');
+};
+const startTrip = (reset = true) => {
+  if (reset) { sessionStart = new Date(); sessionKm = 0; lastFix = null; }
+  saveSess();
   if (!('geolocation' in navigator) || watchId != null) return;
   watchId = navigator.geolocation.watchPosition(p => {
     const f = {lat: p.coords.latitude, lon: p.coords.longitude};
@@ -828,7 +857,7 @@ const startTrip = () => {
       if (d < .02) return;          // fermo / rumore GPS
       if (d < 3) sessionKm += d;    // salti assurdi ignorati
     }
-    lastFix = f; renderCar();
+    lastFix = f; renderCar(); saveSess();
   }, e => log('GPS viaggio: ' + e.message), {enableHighAccuracy: true, maximumAge: 5000});
   log('Conteggio km del viaggio avviato');
 };
@@ -869,7 +898,9 @@ const TESTS = [
     'Attiva tasti volante: avanti = "Titan", play/pausa = pausa',
     'Togli Posizione simulata: nel registro compare il GPS con la precisione in metri',
     'Trova Enilive col GPS vero: Google Maps si apre sul CarPlay con la destinazione giusta',
-    'Torna su Titan: lo schermo resta acceso e il volto è in attesa']],
+    'Torna su Titan: lo schermo resta acceso e il volto è in attesa',
+    'Chiudi Titan del tutto e riaprilo: niente leva, basta un tocco su "Tocca per riprendere"',
+    '"Titan, fine viaggio": alla riapertura torna il rituale con la leva']],
   ['C · In marcia, solo voce', [
     'Mai toccare il telefono: solo tasti volante e voce',
     '"Titan, ho N chilometri di autonomia" con il valore vero del cruscotto',
@@ -929,6 +960,7 @@ $('#tMedia').onclick = () => { initAudio(); startMedia(); };
 $('#tWake').onclick = wake;
 $('#tMaps').onclick = () => { log('Apro Google Maps…'); location.href = 'comgooglemaps://?daddr=Tivoli&directionsmode=driving'; };
 $('#tClear').onclick = () => { logEl.textContent = ''; };
+$('#tEnd').onclick = () => { initAudio(); endSession(); };
 
 /* ---------- rituale ---------- */
 const sw = ['#s1', '#s2', '#s3'];
@@ -970,6 +1002,24 @@ const engage = () => {
   }, 1400);
   if (voiceReady) pregen();
 };
+
+/* ripresa: se c'è una sessione viva, salto il rituale (basta un tocco per sbloccare l'audio) */
+const live = readSess();
+if (live) {
+  $('#ritual').classList.add('gone');
+  sessionStart = new Date(live.start); sessionKm = live.km || 0;
+  if (live.scorch) { document.body.classList.add('scorch'); setPreset('sc', false); }
+  $('#resume').hidden = false;
+  log(`Sessione in corso da ${ago(live.start)}: ${sessionKm.toFixed(1)} km percorsi`);
+  $('#resume').onclick = async () => {
+    $('#resume').hidden = true;
+    initAudio(); ac.resume(); startMedia(); wake();
+    startTrip(false);
+    await loadCar(true);
+    await speak('Riprendo, pilota.');
+    if (voiceReady) pregen();
+  };
+}
 
 loadVoice().then(() => { if (voiceReady && ac) pregen(); });
 log('Titan avviato. ' + (SR ? 'Riconoscimento vocale disponibile.' : 'Riconoscimento vocale NON disponibile.'));

@@ -508,7 +508,7 @@ const setPause = on => {
 };
 
 /* ---------- comandi ---------- */
-let armed = false, fuelAsk = false, pendingRoute = null, pendingDest = null, lastDest = null;
+let armed = false, fuelAsk = false, pendingFuel = null, pendingRoute = null, pendingDest = null, lastDest = null;
 const reply = t => speak(t);
 const command = raw => {
   const t = raw.toLowerCase();
@@ -533,6 +533,10 @@ const command = raw => {
     if (n) return pr ? findFuelOnRoute(pr, parseFloat(n[0].replace(',', '.'))) : findFuel(parseFloat(n[0].replace(',', '.')));
   }
   const est = estRange();
+  if (pendingFuel && /^(s[iì]|andiamo|portamici|portami l[iì]|vai|ok|va bene|procedi|confermo)\b/.test(t)) {
+    const s = pendingFuel; pendingFuel = null;
+    return speak('Ricevuto. Imposto la navigazione.').then(() => openNav(s));
+  }
   if (/\b(riparti|ripartiamo|si riparte|andiamo avanti|riprendi (la )?rotta)\b/.test(t)) {
     if (pendingDest) { const d = pendingDest; pendingDest = null; return navTo(d); }
     return reply('Nessuna rotta da riprendere, pilota.');
@@ -713,7 +717,7 @@ const fmtKm = k => k < 1 ? 'meno di un chilometro' : Math.round(k) === 1 ? 'un c
 const navUrl = s => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving`;
 const openNav = s => { log(`Apro Google Maps verso ${s.name} (${s.lat.toFixed(5)}, ${s.lon.toFixed(5)})`); location.href = `comgooglemaps://?daddr=${s.lat},${s.lon}&directionsmode=driving`; };
 let fuelBusy = false;
-const findFuel = async km => {
+const findFuel = async (km, opts = {}) => {
   if (fuelBusy || !(km > 0)) return;
   fuelBusy = true; initAudio();
   $('#km').value = km;
@@ -757,7 +761,8 @@ const findFuel = async km => {
     const where = pick.street ? ` in ${pick.street}` : pick.town ? ` a ${pick.town}` : '';
     await speak(`${pick.name}${where}, a ${fmtKm(pick.road)}, circa ${Math.max(1, Math.round(pick.min))} minuti.`);
     await speak(pick.open === true ? 'Risulta aperto adesso.' : 'Orario non verificato, pilota.');
-    if ($('#autoNav').checked && !paused) { await speak('Imposto la navigazione.'); openNav(pick); }
+    if (opts.suggest) { pendingFuel = pick; await speak('Ti consiglio una sosta lì. Se vuoi andarci, dimmi: Titan, andiamo.'); }
+    else if (($('#autoNav').checked || opts.force) && !paused) { await speak('Imposto la navigazione.'); openNav(pick); }
   } catch (e) {
     log('ERRORE rifornimento: ' + (e.message || e));
     out.innerHTML = `<p class="note">Errore: ${esc(e.message || e)}</p>`;
@@ -796,7 +801,7 @@ $('#dest').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bGo').c
 
 /* ---------- dati auto (MyToyota, cifrati nel repo) ---------- */
 const CAR_URL = 'https://raw.githubusercontent.com/lucchesigiorgio-spec/titan/main/car.enc.json';
-const LOW_KM = 60;
+const LOW_KM = 60, CRIT_KM = 20;   // sotto 60 consiglia, sotto 20 imposta lui la rotta
 let car = null, sessionKm = 0, sessionStart = 0, lastFix = null, watchId = null;
 try { $('#carKey').value = localStorage.getItem('titan.carkey') || ''; } catch {}
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -1138,7 +1143,8 @@ const engage = () => {
     await Promise.race([carRefresh || loadCar(true), sleep(8000)]);
     const r = estRange();
     if (r == null) return;
-    if (r < LOW_KM) { await speak(`Autonomia bassa: ${Math.round(r)} chilometri. Cerco un Enilive.`); findFuel(r); }
+    if (r < CRIT_KM) { await speak(`Attenzione, pilota. Autonomia critica: ${Math.round(r)} chilometri. Rifornimento obbligatorio, imposto io la rotta.`); findFuel(r, {force: true}); }
+    else if (r < LOW_KM) { await speak(`Autonomia bassa: ${Math.round(r)} chilometri. Cerco un Enilive.`); findFuel(r, {suggest: true}); }
     else speak(carLine());
   }, 1400);
   if (voiceReady) pregen();

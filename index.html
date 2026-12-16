@@ -533,10 +533,10 @@ const command = raw => {
     if (n) return pr ? findFuelOnRoute(pr, parseFloat(n[0].replace(',', '.'))) : findFuel(parseFloat(n[0].replace(',', '.')));
   }
   const est = estRange();
-  if (/(faccio|facciamo|vado a fare) (un )?giro|giro libero|nessuna (destinazione|meta)|da nessuna parte|niente meta|non (lo )?so (ancora )?dove|lascia (stare|perdere)|modalità idle|riposo/.test(t)) {
+  if (/(faccio|facciamo|vado a fare) (un )?giro|giro libero|nessuna (destinazione|meta)|da nessuna parte|niente meta|non (lo )?so (ancora )?dove|lascia (stare|perdere)|modalità idle|riposo|stand ?by/.test(t)) {
     pendingFuel = null; pendingRoute = null; fuelAsk = false; armed = false;
     log('Nessuna destinazione: modalità idle');
-    return reply('Ricevuto, pilota. Modalità idle attivata.');
+    return reply('Ricevuto, pilota. Titan in standby.');
   }
   if (pendingFuel && /^(s[iì]|andiamo|portamici|portami l[iì]|vai|ok|va bene|procedi|confermo)\b/.test(t)) {
     const s = pendingFuel; pendingFuel = null;

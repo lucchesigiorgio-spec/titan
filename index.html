@@ -506,7 +506,7 @@ const setPause = on => {
 };
 
 /* ---------- comandi ---------- */
-let armed = false, fuelAsk = false;
+let armed = false, fuelAsk = false, pendingRoute = null, pendingDest = null, lastDest = null;
 const reply = t => speak(t);
 const command = raw => {
   const t = raw.toLowerCase();
@@ -526,9 +526,25 @@ const command = raw => {
     return reply(on ? 'Modalità Scorch. Tenetevi forte.' : 'Modalità Scorch disattivata.');
   }
   const kmM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:km|chilometr)/);
-  if (fuelAsk) { fuelAsk = false; const n = t.match(/\d+(?:[.,]\d+)?/); if (n) return findFuel(parseFloat(n[0].replace(',', '.'))); }
-  if (kmM) return findFuel(parseFloat(kmM[1].replace(',', '.')));
+  if (fuelAsk) {
+    fuelAsk = false; const n = t.match(/\d+(?:[.,]\d+)?/), pr = pendingRoute; pendingRoute = null;
+    if (n) return pr ? findFuelOnRoute(pr, parseFloat(n[0].replace(',', '.'))) : findFuel(parseFloat(n[0].replace(',', '.')));
+  }
   const est = estRange();
+  if (/\b(riparti|ripartiamo|si riparte|andiamo avanti|riprendi (la )?rotta)\b/.test(t)) {
+    if (pendingDest) { const d = pendingDest; pendingDest = null; return navTo(d); }
+    return reply('Nessuna rotta da riprendere, pilota.');
+  }
+  if (/benzin|distribut|enilive|rifornim/.test(t) && /strada|tragitto|percorso|verso|andando/.test(t)) {
+    const m = t.match(/(?:strada|tragitto|percorso)[^,?]*?\b(?:per|verso|fino a|a)\s+([^,?.!]+)/) || t.match(/\b(?:verso|andando a)\s+([^,?.!]+)/);
+    let dest = m ? m[1].replace(/\s(qual|quale|dov|c'è|trova|cerca|il|l'|lo|un|una|enilive|distribut|benzin|più|con|ho|che)\b.*$/, '').trim() : (lastDest || '');
+    dest = dest.replace(/^(la|il|lo|l')\s*/, '');
+    if (!dest) return reply('Sulla strada per dove, pilota?');
+    const kmR = kmM ? parseFloat(kmM[1].replace(',', '.')) : est;
+    if (kmR == null) { fuelAsk = true; pendingRoute = dest; armed = true; return reply('Quanti chilometri di autonomia, pilota?').then(() => { if (!micOn && !paused) startMic(false); }); }
+    return findFuelOnRoute(dest, kmR);
+  }
+  if (kmM) return findFuel(parseFloat(kmM[1].replace(',', '.')));
   if (/dov.? (è|e) (la )?macchina|dove ho parcheggiato|trova (la )?macchina|locate/.test(t)) return locateCar();
   if (est != null && /(trova|cerca|portami|andiamo|vai).*(benzin|distribut|enilive|rifornim)|rifornimento|fare benzina/.test(t)) return findFuel(est);
   if (est != null && /autonomia|serbatoio|carburante|benzina|quanta/.test(t)) return reply(carLine());
@@ -766,6 +782,7 @@ const navTo = async raw => {
   const low = q.toLowerCase();
   const p = places().find(x => low === x.key || low.includes(x.key));
   const addr = p ? p.addr : q;
+  lastDest = p ? p.key : q;
   log(`Destinazione: "${q}" → ${p ? 'luogo salvato "' + p.key + '": ' : 'ricerca libera: '}${addr}`);
   await speak(`Rotta per ${p ? p.key : q} impostata, pilota.`);
   if (paused) return;
@@ -832,7 +849,7 @@ const loadCar = async (silent = false) => {
 const SESS_KEY = 'titan.session', SESS_TTL = 20 * 60e3;
 const saveSess = () => {
   if (!sessionStart) return;
-  try { localStorage.setItem(SESS_KEY, JSON.stringify({start: sessionStart.toISOString(), km: sessionKm, last: Date.now(), scorch: document.body.classList.contains('scorch')})); } catch {}
+  try { localStorage.setItem(SESS_KEY, JSON.stringify({start: sessionStart.toISOString(), km: sessionKm, last: Date.now(), scorch: document.body.classList.contains('scorch'), pendingDest, lastDest})); } catch {}
 };
 const clearSess = () => { try { localStorage.removeItem(SESS_KEY); } catch {} };
 const readSess = () => {
@@ -870,6 +887,83 @@ $('#bCar').onclick = () => loadCar();
 $('#carKey').addEventListener('keydown', e => { if (e.key === 'Enter') loadCar(); });
 loadCar(true);   // pre-carico appena apri l'app (mentre vai verso la macchina)
 
+/* ---------- distributore SULLA STRADA verso una destinazione ---------- */
+const geocode = async (q, near) => {
+  const vb = near ? `&viewbox=${near.lon - 1},${near.lat + .7},${near.lon + 1},${near.lat - .7}` : '';
+  const r = await fetchT(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&accept-language=it${vb}&q=${encodeURIComponent(q)}`, {}, 10000);
+  const j = await r.json();
+  if (!j.length) throw new Error('non trovo "' + q + '" sulla mappa');
+  return {lat: +j[0].lat, lon: +j[0].lon};
+};
+const findFuelOnRoute = async (destRaw, km) => {
+  if (fuelBusy || !(km > 0)) return;
+  fuelBusy = true; initAudio();
+  const out = $('#fuelOut');
+  out.innerHTML = '<p class="note">Calcolo il percorso e cerco lungo la strada…</p>';
+  speak('Elaborazione in corso, pilota.');
+  const low = destRaw.toLowerCase(), pl = places().find(x => low === x.key || low.includes(x.key));
+  const destName = pl ? pl.key : destRaw, destAddr = pl ? pl.addr : destRaw;
+  log(`Rifornimento sulla strada per "${destName}" con ${Math.round(km)} km di autonomia`);
+  try {
+    const pos = await getPos();
+    const dest = await geocode(destAddr, pos);
+    const rr = await (await fetchT(`https://router.project-osrm.org/route/v1/driving/${pos.lon},${pos.lat};${dest.lon},${dest.lat}?overview=simplified&geometries=geojson`, {}, 12000)).json();
+    if (rr.code !== 'Ok') throw new Error('percorso non calcolabile');
+    const line = rr.routes[0].geometry.coordinates, total = rr.routes[0].distance / 1000;
+    // punti del percorso ogni ~1,5 km (max 80) per cercare i distributori a ridosso della strada
+    const step = Math.max(1.5, total / 80), pts = [];
+    let acc = Infinity, prev = null;
+    for (const [lon, lat] of line) { const c = {lat, lon}; if (prev) acc += hav(prev, c); prev = c; if (acc >= step) { pts.push(c); acc = 0; } }
+    pts.push(dest);
+    const poly = pts.map(p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join(',');
+    const q = `[out:json][timeout:25];nwr["amenity"="fuel"](around:800,${poly});out center tags;`;
+    const r = await fetchT('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 25000);
+    if (!r.ok) throw new Error('Overpass ' + r.status);
+    const all = ((await r.json()).elements || []).map(e => {
+      const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+      const eni = /enilive|\beni\b|agip/i.test([t.brand, t.name, t.operator].filter(Boolean).join(' '));
+      return {lat, lon, eni, name: eni ? 'Enilive' : (t.brand || t.name || 'Distributore'), street: t['addr:street'] || '', town: t['addr:city'] || '', oh: t.opening_hours || '', open: ohOpen(t.opening_hours)};
+    }).filter(s => s.lat != null && s.open !== false);
+    all.forEach(s => s.air = hav(pos, s));
+    log(`Distributori lungo il percorso (${total.toFixed(0)} km): ${all.length}, Enilive ${all.filter(s => s.eni).length}`);
+    const cand = [...all.filter(s => s.eni), ...all.filter(s => !s.eni)].slice(0, 20);
+    if (!cand.length) { out.innerHTML = '<p class="note">Nessun distributore aperto lungo il percorso.</p>'; await speak(`Nessun distributore aperto sulla strada per ${destName}, pilota.`); return; }
+    // deviazione = (qui → distributore → destinazione) − (qui → destinazione)
+    const coords = [pos, ...cand, dest].map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+    const n = cand.length, src = [...Array(n + 1).keys()].join(';'), dst = [...Array(n + 1).keys()].map(i => i + 1).join(';');
+    const tb = await (await fetchT(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=${src}&destinations=${dst}&annotations=distance,duration`, {}, 15000)).json();
+    if (tb.code !== 'Ok') throw new Error('distanze non calcolabili');
+    const direct = tb.distances[0][n];
+    cand.forEach((s, i) => {
+      s.road = tb.distances[0][i] / 1000; s.min = tb.durations[0][i] / 60;
+      s.detour = Math.max(0, (tb.distances[0][i] + tb.distances[i + 1][n] - direct) / 1000);
+    });
+    const reach = km * .85, reserve = km <= 10;
+    const ok = cand.filter(s => s.road <= reach && s.detour <= 5);
+    const byDetour = (a, b) => (a.detour - b.detour) || (a.road - b.road);
+    const eniOk = ok.filter(s => s.eni).sort(byDetour), anyOk = [...ok].sort(byDetour);
+    const pick = reserve ? [...ok].sort((a, b) => a.road - b.road)[0] : (eniOk[0] || anyOk[0]);
+    out.innerHTML = [...cand].sort((a, b) => a.road - b.road).slice(0, 6).map(s => `<div class="st${s === pick ? ' pick' : ''}"><b>${esc(s.name)}</b><a href="${navUrl(s)}">${s.road.toFixed(1)} km · +${s.detour.toFixed(1)} km</a><small>${s.open === true ? 'aperto' : 'orario non verificato'}${s.street ? ' · ' + esc(s.street) : ''}${s.road > reach ? ' · fuori autonomia' : ''}</small></div>`).join('');
+    if (!pick) { await speak(`Nessun distributore raggiungibile con margine sulla strada per ${destName}, pilota.`); return; }
+    log(`Scelto sulla strada: ${pick.name} ${pick.street} · ${pick.road.toFixed(1)} km · deviazione ${pick.detour.toFixed(1)} km`);
+    if (!pick.eni && !reserve) await speak(`Nessun Enilive sulla strada per ${destName} entro l'autonomia.`);
+    const where = pick.street ? ` in ${pick.street}` : pick.town ? ` a ${pick.town}` : '';
+    const dev = pick.detour < 1 ? 'praticamente sulla strada' : `deviazione di ${fmtKm(pick.detour)}`;
+    await speak(`${pick.name}${where}, tra ${fmtKm(pick.road)}, ${dev}.`);
+    if (pick.open !== true) await speak('Orario non verificato, pilota.');
+    pendingDest = destName;
+    saveSess();
+    if ($('#autoNav').checked && !paused) {
+      await speak(`Imposto la navigazione. Dopo il rifornimento dimmi "riparti" e ti porto a ${destName}.`);
+      openNav(pick);
+    }
+  } catch (e) {
+    log('ERRORE rifornimento sulla strada: ' + (e.message || e));
+    out.innerHTML = `<p class="note">Errore: ${esc(e.message || e)}</p>`;
+    speak('Non riesco a calcolare il percorso, pilota.');
+  } finally { fuelBusy = false; }
+};
+
 /* ---------- autodiagnosi all'accensione ---------- */
 const selfTest = () => {
   const fails = [];
@@ -905,6 +999,7 @@ const TESTS = [
     'Mai toccare il telefono: solo tasti volante e voce',
     '"Titan, ho N chilometri di autonomia" con il valore vero del cruscotto',
     'Il distributore scelto ha senso? Annota quale era',
+    '"Titan, qual è l’Enilive più vicino sulla strada per Tivoli": sceglie quello con meno deviazione; dopo il pieno di’ "Titan, riparti"',
     'Da fermo, a fine giro: Copia registro e incollamelo in chat']]
 ];
 let done = {};
@@ -1008,6 +1103,7 @@ const live = readSess();
 if (live) {
   $('#ritual').classList.add('gone');
   sessionStart = new Date(live.start); sessionKm = live.km || 0;
+  pendingDest = live.pendingDest || null; lastDest = live.lastDest || null;
   if (live.scorch) { document.body.classList.add('scorch'); setPreset('sc', false); }
   $('#resume').hidden = false;
   log(`Sessione in corso da ${ago(live.start)}: ${sessionKm.toFixed(1)} km percorsi`);

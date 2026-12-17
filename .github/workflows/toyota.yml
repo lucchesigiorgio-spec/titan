@@ -1,9 +1,7 @@
 name: Dati Toyota
 
 on:
-  schedule:
-    - cron: "17 */6 * * *"    # solo riserva, ogni 6 ore: di norma è Titan ad avviarlo quando sali in macchina
-  workflow_dispatch:          # avvio a mano dalla scheda Actions
+  workflow_dispatch:          # solo su richiesta: da Titan (quando sali in macchina) o a mano dalla scheda Actions
 
 permissions:
   contents: write

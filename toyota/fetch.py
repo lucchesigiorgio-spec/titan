@@ -84,6 +84,9 @@ async def read_car() -> dict:
 
 def main() -> None:
     secret = os.environ.get("TITAN_KEY", "")
+    if not (secret and os.environ.get("TOYOTA_USERNAME") and os.environ.get("TOYOTA_PASSWORD")):
+        print("Secrets non ancora impostati: niente da fare")
+        return
     if len(secret) < 12:
         sys.exit("TITAN_KEY mancante o troppo corta (almeno 12 caratteri)")
     data = asyncio.run(read_car())
